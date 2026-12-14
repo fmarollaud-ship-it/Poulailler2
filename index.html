@@ -148,22 +148,48 @@ label{display:block;font-size:14px;color:var(--muted);margin-top:12px}
 <script>
 /* ---------- Stockage (Claude ou navigateur) ---------- */
 const KEY = 'poulailler:data';
+
+const SUPABASE_URL = 'https://jhohhgzbpgngksklfabk.supabase.co';
+const SUPABASE_KEY = 'sb_publishable__M0lPEcyH9-BL2jpCmdJGw_QAQ1g7ub';
+
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
 const store = {
   async load(){
-    if (window.storage && typeof window.storage.get === 'function'){
-      try { const r = await window.storage.get(KEY); return {ok:true, value: r && r.value}; }
-      catch(e){ return (e && e.code === 'read_failed') ? {ok:false} : {ok:true, value:null}; }
-    }
-    try { return {ok:true, value: localStorage.getItem(KEY)}; } catch(e){ return {ok:true, value:null}; }
+    const {data, error} = await sb
+      .from('poulailler')
+      .select('donnees')
+      .eq('id', 1)
+      .maybeSingle();
+
+    if(error) return {ok:false};
+    if(!data) return {ok:true, value:null};
+
+    return {
+      ok:true,
+      value: JSON.stringify(data.donnees)
+    };
   },
+
   async save(v){
-    if (window.storage && typeof window.storage.set === 'function'){
-      try { return !!(await window.storage.set(KEY, v)); } catch(e){ return false; }
+    let donnees;
+    try {
+      donnees = JSON.parse(v);
+    } catch(e) {
+      return false;
     }
-    try { localStorage.setItem(KEY, v); return true; } catch(e){ return false; }
+
+    const {error} = await sb
+      .from('poulailler')
+      .upsert({
+        id:1,
+        donnees:donnees,
+        updated_at:new Date().toISOString()
+      });
+
+    return !error;
   }
 };
-
 /* ---------- Constantes et état ---------- */
 const DEFAULT_TYPES = ['Poule','Canard de Barbarie','Tadorne casarca','Canard mandarin'];
 const STATUS = {ponte:'En ponte', mue:'En mue', couve:'Couveuse', surveiller:'À surveiller', partie:'Retirée'};
@@ -645,11 +671,32 @@ function sheetBackup(){
 }
 
 /* ---------- Rendu ---------- */
-function render(){
+let auth = {session:null, busy:false, error:''};
+
+function loginView(){
+  return `
+    <div style="padding:30px 20px;text-align:center">
+      <h2>🐔 Poulailler familial</h2>
+      <p>Connectez-vous pour accéder aux données partagées.</p>
+      <form id="login-form">
+        <input id="login-email" type="email" placeholder="Adresse e-mail" required
+          style="width:100%;padding:14px;margin:10px 0;box-sizing:border-box">
+        <input id="login-password" type="password" placeholder="Mot de passe" required
+          style="width:100%;padding:14px;margin:10px 0;box-sizing:border-box">
+        <button type="submit" style="padding:14px;width:100%">
+          ${auth.busy ? 'Connexion…' : 'Se connecter'}
+        </button>
+      </form>
+      <p style="color:#b00020">${auth.error}</p>
+    </div>
+  `;
+}
+  function render(){
   const y = ui.top ? 0 : window.scrollY; ui.top = false;
   let body;
   if (!ui.ready) body = '<p class="muted">Chargement…</p>';
-  else body = ui.tab === 'today' ? viewToday() : ui.tab === 'hens' ? viewHens() : viewStats();
+  else if (!auth.session) body = loginView();
+else body = ui.tab === 'today' ? viewToday() : ui.tab === 'hens' ? viewHens() : viewStats();
   const banners =
     (ui.loadFailed ? '<div class="banner">Les données enregistrées n’ont pas pu être lues. Rien n’est sauvegardé pour ne pas les écraser : recharge l’appli.</div>' : '') +
     (!ui.saveOk && !ui.loadFailed ? '<div class="banner">La sauvegarde a échoué. Utilise Sauvegarde et restauration (onglet Bilan) pour copier tes données.</div>' : '');
@@ -659,7 +706,33 @@ function render(){
   $app.innerHTML = banners + body + sheet + `<div class="tabbar"><nav>${tabs}</nav></div>`;
   window.scrollTo(0, y);
   ui.pop = false;
-}
+}document.addEventListener('submit', async function(e){
+  if(e.target.id !== 'login-form') return;
+  e.preventDefault();
+
+  auth.busy = true;
+  auth.error = '';
+  render();
+
+  const email = document.getElementById('login-email').value;
+  const password = document.getElementById('login-password').value;
+
+  const {data, error} = await sb.auth.signInWithPassword({
+    email: email,
+    password: password
+  });
+
+  auth.busy = false;
+
+  if(error){
+    auth.error = 'Connexion impossible. Vérifie ton adresse e-mail et ton mot de passe.';
+  } else {
+    auth.session = data.session;
+    await initRemote();
+  }
+
+  render();
+});
 
 /* ---------- Actions ---------- */
 function act(a, d, el, ev){
@@ -856,16 +929,46 @@ try {
 } catch(e){}
 
 /* ---------- Démarrage ---------- */
+async function initRemote(){
+  ui.day = todayStr();
+  ui.canSave = true;
+  ui.loadFailed = false;
+
+  const r = await store.load();
+
+  if (!r.ok){
+    ui.canSave = false;
+    ui.loadFailed = true;
+  } else if (r.value){
+    try {
+      state = normalize(JSON.parse(r.value));
+    } catch(e){
+      ui.canSave = false;
+      ui.loadFailed = true;
+    }
+  }
+
+  ui.ready = true;
+  render();
+}
+
 (async function init(){
   ui.day = todayStr();
-  render();
-  const r = await store.load();
-  if (!r.ok){ ui.canSave = false; ui.loadFailed = true; }
-  else if (r.value){
-    try { state = normalize(JSON.parse(r.value)); }
-    catch(e){ ui.canSave = false; ui.loadFailed = true; }
+
+  const {data, error} = await sb.auth.getSession();
+
+  if (error){
+    auth.error = 'Impossible de vérifier la connexion.';
+  } else {
+    auth.session = data.session;
   }
-  ui.ready = true; render();
+
+  if (auth.session){
+    await initRemote();
+  } else {
+    ui.ready = true;
+    render();
+  }
 })();
 </script>
 </body>
