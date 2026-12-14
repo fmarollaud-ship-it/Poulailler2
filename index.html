@@ -707,16 +707,16 @@ else body = ui.tab === 'today' ? viewToday() : ui.tab === 'hens' ? viewHens() : 
   window.scrollTo(0, y);
   ui.pop = false;
 }
-document.addEventListener(`submit`, async function(e){
-  if(e.target.id !== `login-form`) return;
+document.addEventListener('submit', async function(e){
+  if(e.target.id !== 'login-form') return;
   e.preventDefault();
 
   const form = e.target;
-  const email = form.querySelector(`#login-email`).value.trim();
-  const password = form.querySelector(`#login-password`).value;
+  const email = form.querySelector('#login-email').value.trim();
+  const password = form.querySelector('#login-password').value;
 
   auth.busy = true;
-  auth.error = ``;
+  auth.error = '´;
   render();
 
   const {data, error} = await sb.auth.signInWithPassword({
@@ -727,7 +727,7 @@ document.addEventListener(`submit`, async function(e){
   auth.busy = false;
 
   if(error){
-    auth.error = `Connexion impossible : ${error.message}`;
+    auth.error = 'Connexion impossible : ${error.message}';
   } else {
     auth.session = data.session;
     await initRemote();
