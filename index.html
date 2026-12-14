@@ -706,32 +706,34 @@ else body = ui.tab === 'today' ? viewToday() : ui.tab === 'hens' ? viewHens() : 
   $app.innerHTML = banners + body + sheet + `<div class="tabbar"><nav>${tabs}</nav></div>`;
   window.scrollTo(0, y);
   ui.pop = false;
-}document.addEventListener('submit', async function(e){
-  if(e.target.id !== 'login-form') return;
-  e.preventDefault();
+}
+document.addEventListener(‘submit’, async function(e){
+if(e.target.id !== ‘login-form’) return;
+e.preventDefault();
 
-  auth.busy = true;
-  auth.error = '';
-  render();
+const form = e.target;
+const email = form.querySelector(’#login-email’).value.trim();
+const password = form.querySelector(’#login-password’).value;
 
-  const email = document.getElementById('login-email').value;
-  const password = document.getElementById('login-password').value;
+auth.busy = true;
+auth.error = ‘’;
+render();
 
-  const {data, error} = await sb.auth.signInWithPassword({
-    email: email,
-    password: password
-  });
+const {data, error} = await sb.auth.signInWithPassword({
+email: email,
+password: password
+});
 
-  auth.busy = false;
+auth.busy = false;
 
-  if(error){
-    auth.error = 'Connexion impossible. Vérifie ton adresse e-mail et ton mot de passe.';
-  } else {
-    auth.session = data.session;
-    await initRemote();
-  }
+if(error){
+auth.error = ’Connexion impossible : ’ + error.message;
+} else {
+auth.session = data.session;
+await initRemote();
+}
 
-  render();
+render();
 });
 
 /* ---------- Actions ---------- */
