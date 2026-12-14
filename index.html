@@ -736,6 +736,18 @@ await initRemote();
 render();
 });
 
+auth.busy = false;
+
+if(error){
+auth.error = ’Connexion impossible : ’ + error.message;
+} else {
+auth.session = data.session;
+await initRemote();
+}
+
+render();
+});
+
 /* ---------- Actions ---------- */
 function act(a, d, el, ev){
   switch (a){
