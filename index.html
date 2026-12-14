@@ -716,24 +716,33 @@ document.addEventListener('submit', async function(e){
   const password = form.querySelector('#login-password').value;
 
   auth.busy = true;
-  auth.error = '´;
+  auth.error = '';
   render();
 
-  const {data, error} = await sb.auth.signInWithPassword({
+  cconst {data, error} = await sb.auth.signInWithPassword({
+
     email: email,
+
     password: password
+
   });
 
   auth.busy = false;
 
   if(error){
-    auth.error = 'Connexion impossible : ${error.message}';
+
+    auth.error = "Connexion impossible : " + error.message;
+
   } else {
+
     auth.session = data.session;
+
     await initRemote();
+
   }
 
   render();
+
 });
 /* ---------- Actions ---------- */
 function act(a, d, el, ev){
